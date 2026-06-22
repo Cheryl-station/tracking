@@ -1,0 +1,8 @@
+事件名,触发动作,字段名,字段类型,是否必填,枚举,正则,固定值,数据库表,数据库字段,是否匹配键
+page_view,进入首页,page_id,string,是,"home,search,detail",,,event_log,page_id,是
+page_view,进入首页,user_id,string,是,,,,event_log,user_id,是
+page_view,进入首页,timestamp,number,是,,,,event_log,event_time,
+product_click,点击商品卡片,user_id,string,是,,,,event_log,user_id,是
+product_click,点击商品卡片,product_id,string,是,,^sku_\d+$,,event_log,sku_id,是
+product_click,点击商品卡片,page_id,string,是,"home,search,detail",,,event_log,page_id,
+product_click,点击商品卡片,timestamp,number,是,,,,event_log,event_time,

@@ -1,111 +1,191 @@
 ---
 name: tracking-event-validator
-description: 当用户需要校验埋点、事件上报、前端 analytics、客户端/服务端行为日志、数据库落库数据时使用。该 Skill 指导 Codex 使用 Mitmproxy + Python 工具链，将埋点需求规则、实际上报日志和数据库落库记录做两段式自动比对，并生成 HTML/CSV 报告。
+description: 当用户需要读取埋点需求文档、生成可配置埋点规则、用 Mitmproxy 抓取实际上报日志、校验上报字段、连接数据库校验落库字段，并生成 HTML/CSV 报告时使用。适用于 App SDK、Web、小程序、服务端事件、业务日志等埋点/事件上报校验场景。
 ---
 
-# 埋点事件自动校验 Skill
+# 埋点事件自动校验
 
-这个 Skill 用于处理埋点/事件上报校验场景，不限定 SDK。适用范围包括：
+这个 Skill 指导 Codex 使用当前工具包完成埋点/事件上报校验。它不是面试话术 Skill，而是一个实际工具工作流。
 
-- App SDK 埋点
-- Web 前端 analytics
-- 小程序埋点
-- 服务端事件上报
-- 业务行为日志上报
-- 数据库落库一致性校验
-
-## 核心链路
-
-始终按下面这条链路理解和解释：
+目标链路：
 
 ```text
-埋点需求规则
-→ 实际上报日志
-→ 数据库落库数据
-→ 自动校验报告
+埋点需求文档
+→ 规则配置 tracking_spec.json
+→ Mitmproxy 抓取实际上报日志 captured_events.jsonl
+→ 需求规则 vs 实际上报日志
+→ 实际上报日志 vs 数据库落库字段
+→ HTML/CSV 报告
 ```
 
-## 核心设计：三端链路、两段式比对
+## 可处理的输入
 
-三端：
+常见输入包括：
 
-1. **埋点需求规则**：说明应该上报什么。
-2. **实际上报日志**：说明客户端、前端或服务端实际发了什么。
-3. **数据库落库数据**：说明服务端最终保存了什么。
+- 埋点需求文档：CSV、手工整理后的 JSON，或用户贴出的字段表。
+- 实际上报日志：Mitmproxy 捕获的 HTTP/HTTPS 请求，保存为 JSONL。
+- 数据库配置：SQLite 或 MySQL 连接信息。
+- 字段映射：上报字段名和数据库字段名不一致时，通过配置映射。
 
-两段式比对：
+## 工具文件
 
-1. **需求规则 vs 实际上报日志**
-   - 事件是否触发
-   - 事件名是否正确
-   - 必填字段是否缺失
-   - 字段类型是否正确
-   - 字段值是否符合枚举、正则、固定值
-   - 是否重复上报、多上报、少上报
-
-2. **实际上报日志 vs 数据库落库数据**
-   - 数据库是否成功落库
-   - 是否存在落库延迟
-   - 落库字段是否完整
-   - 字段映射是否正确
-   - 数据库值和上报值是否一致
-   - 是否重复落库
-
-如果第一段失败，通常归为上报侧问题；如果第一段通过但第二段失败，通常归为服务端接收、清洗、消息队列或入库链路问题。
-
-## 工具形态
-
-默认将该项目描述为：
-
-**基于 Mitmproxy + Python 的埋点事件自动校验工具包。**
-
-不要默认说成完整平台，除非用户明确要求平台化。
-
-包含脚本：
-
-- `scripts/mitm_addon.py`：Mitmproxy 抓包插件，捕获匹配的埋点/事件上报请求。
-- `scripts/validate_events.py`：核心校验脚本，执行规则校验和可选落库校验。
+- `scripts/spec_from_csv.py`：把 CSV 埋点需求文档转换成 `tracking_spec.json`。
+- `scripts/mitm_addon.py`：Mitmproxy 插件，抓取匹配的埋点/事件上报请求。
+- `scripts/validate_events.py`：核心校验脚本，执行两段式比对。
 - `scripts/db_check.py`：数据库落库查询辅助，支持 SQLite 和可选 MySQL。
 - `scripts/report.py`：生成 HTML/CSV 报告。
+- `references/spec_schema.md`：规则配置格式说明。
 
-## 常用命令
+## 工作流
 
-运行示例校验：
+### 1. 读取埋点需求文档并生成规则
 
-```bash
-python3 scripts/validate_events.py \
-  --spec examples/tracking_spec.json \
-  --events examples/captured_events.jsonl \
-  --out /tmp/tracking_validation.json
-```
-
-生成报告：
+如果需求文档已整理成 CSV，使用：
 
 ```bash
-python3 scripts/report.py \
-  --result /tmp/tracking_validation.json \
-  --html /tmp/tracking_report.html \
-  --csv /tmp/tracking_report.csv
+python3 scripts/spec_from_csv.py \
+  --csv examples/tracking_spec.csv \
+  --out tracking_spec.json \
+  --capture-host track.example.com \
+  --capture-path /collect
 ```
 
-启动 Mitmproxy 抓包：
+默认 CSV 字段：
+
+```text
+event_name, trigger, field_name, type, required, enum, regex, equals,
+db_table, db_field, identity
+```
+
+不同团队的埋点文档列名可能不同，可以用 `--column-map` 自定义列名映射：
+
+```bash
+python3 scripts/spec_from_csv.py \
+  --csv product_tracking_doc.csv \
+  --out tracking_spec.json \
+  --column-map '{"event_name":"事件名","trigger":"触发动作","field_name":"字段名","type":"字段类型","required":"是否必填","db_field":"数仓字段"}'
+```
+
+如果用户给的是 Excel，优先建议另存为 CSV；需要原生 Excel 支持时再扩展脚本。
+
+### 2. 配置抓包规则
+
+`tracking_spec.json` 的 `capture` 用于定义 Mitmproxy 抓哪些请求：
+
+```json
+{
+  "capture": {
+    "host_contains": ["track.example.com"],
+    "path_contains": ["/collect"],
+    "methods": ["GET", "POST"],
+    "event_field": "event_name"
+  }
+}
+```
+
+这些字段都应该允许用户按项目修改。
+
+### 3. 抓取实际上报日志
+
+启动 Mitmproxy：
 
 ```bash
 mitmproxy -s scripts/mitm_addon.py \
-  --set tracking_spec=examples/tracking_spec.json \
+  --set tracking_spec=tracking_spec.json \
   --set tracking_out=captured_events.jsonl
 ```
 
-## 输出说明
+然后让手机、模拟器、浏览器或服务请求走 Mitmproxy 代理。测试人员触发业务行为后，脚本会把匹配的上报请求写到 `captured_events.jsonl`。
 
-不要只说“控制台输出”。
+### 4. 配置数据库连接
 
-正确说法：
+SQLite 示例：
 
-- 控制台用于实时调试。
-- HTML/CSV 报告用于测试人员查看、复盘和交付。
+```json
+{
+  "type": "sqlite",
+  "path": "examples/tracking_demo.sqlite"
+}
+```
 
-报告应包含：
+MySQL 示例：
+
+```json
+{
+  "type": "mysql",
+  "host": "127.0.0.1",
+  "port": 3306,
+  "user": "root",
+  "password": "password",
+  "database": "tracking",
+  "charset": "utf8mb4"
+}
+```
+
+不要把真实密码提交到公开仓库。开源示例只能放假数据或模板。
+
+### 5. 配置上报字段和落库字段映射
+
+同一个字段在上报日志和数据库里经常名字不同，必须通过规则配置映射：
+
+```json
+{
+  "event_name": "product_click",
+  "identity_fields": ["event_name", "user_id", "product_id"],
+  "db": {
+    "enabled": true,
+    "table": "event_log",
+    "field_mapping": {
+      "event_name": "event_name",
+      "user_id": "uid",
+      "product_id": "sku_id",
+      "page_id": "page_code",
+      "timestamp": "event_time"
+    }
+  }
+}
+```
+
+`identity_fields` 用于定位数据库中的对应记录。优先使用 `trace_id`，没有时用 `event_name + user_id + device_id + 时间窗口 + 业务字段`。
+
+### 6. 执行两段式校验
+
+不查数据库，只校验需求规则和实际上报：
+
+```bash
+python3 scripts/validate_events.py \
+  --spec tracking_spec.json \
+  --events captured_events.jsonl \
+  --out validation_result.json
+```
+
+带数据库落库校验：
+
+```bash
+python3 scripts/validate_events.py \
+  --spec tracking_spec.json \
+  --events captured_events.jsonl \
+  --db-config db_config.json \
+  --db-timeout 10 \
+  --out validation_result.json
+```
+
+校验逻辑：
+
+1. 先校验 **需求规则 vs 实际上报日志**。
+2. 只有该事件的上报字段通过后，才继续校验 **实际上报日志 vs 数据库落库字段**。
+3. 数据库查询支持短轮询，避免异步落库导致误判。
+
+### 7. 生成报告
+
+```bash
+python3 scripts/report.py \
+  --result validation_result.json \
+  --html tracking_report.html \
+  --csv tracking_report.csv
+```
+
+报告应展示：
 
 - 事件名
 - 触发动作
@@ -117,45 +197,34 @@ mitmproxy -s scripts/mitm_addon.py \
 - 数据库落库值
 - 失败原因
 
-## 效率提升说法
+## 配置原则
 
-当解释为什么能把几周的埋点专项压缩到几天时，不要说测试范围减少了。
+不同业务的埋点差异很大，以下内容必须保持可配置：
 
-要说清楚：重复人工动作被自动化了：
+- 埋点接口 host/path/method
+- 事件名字段，如 `event_name`、`event`、`eventId`
+- 上报字段类型、必填、枚举、正则、固定值
+- 事件唯一匹配字段 `identity_fields`
+- 数据库类型和连接方式
+- 数据库表名
+- 上报字段到数据库字段的映射 `field_mapping`
+- 落库等待时间 `--db-timeout`
 
-- 人工抓包筛选
-- 人工复制字段
-- 人工查数据库
-- 人工字段比对
-- 人工整理 Excel
-- 修复后重复回归
+## 处理规则
 
-测试人员仍然需要按业务场景触发操作，或接入已有 UI 自动化触发。工具自动完成抓包、解析、规则校验、查库、比对和报告输出。
+当第一阶段失败：
 
-## 安全边界
+- 客户端/前端/服务端实际上报不符合需求。
+- 报告标记为 `spec_vs_client`。
+- 不强制继续查数据库，避免错误数据污染第二阶段判断。
 
-不要默认声称：
+当第一阶段通过、第二阶段失败：
 
-- 已经能全自动操作客户端
-- 已经是完整平台
-- 数据库落库一定实时
+- 上报侧基本正确。
+- 问题可能在接收、清洗、消息队列、字段映射或入库链路。
+- 报告标记为 `client_vs_db`。
 
-推荐说法：
+## 输出要求
 
-- 测试人员手工或通过已有自动化触发业务场景。
-- 工具负责自动抓包、解析、校验、查库、比对和报告输出。
-- 对异步落库使用时间窗口和短轮询，避免一次查不到就误判。
-
-## 推荐回答结构
-
-当用户让你生成面试回答或说明文档时，按这个顺序组织：
-
-1. 背景痛点
-2. 工具是什么
-3. 三端链路、两段式比对
-4. 测试人员怎么使用
-5. 报告怎么看
-6. 如何定位问题归属
-7. 为什么提效
-8. 一句话总结
+控制台只用于调试，最终结果必须生成 HTML/CSV 报告。不要让用户只靠控制台判断。
 

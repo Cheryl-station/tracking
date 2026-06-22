@@ -2,6 +2,8 @@
 
 第一版使用 JSON，避免强制依赖 YAML 解析库。
 
+如果埋点需求是 CSV，可以使用 `scripts/spec_from_csv.py` 转换成 JSON 规则。不同团队文档列名不同，通过 `--column-map` 自定义。
+
 顶层字段：
 
 ```json
