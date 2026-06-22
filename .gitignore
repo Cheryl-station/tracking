@@ -1,0 +1,9 @@
+*.pyc
+__pycache__/
+captured_events.jsonl
+validation_result.json
+report.html
+report.csv
+*.sqlite
+*.db
+

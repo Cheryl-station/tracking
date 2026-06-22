@@ -1,0 +1,3 @@
+display_name: 埋点事件校验
+short_description: 校验埋点需求、实际上报日志和数据库落库数据。
+default_prompt: 根据埋点规则、Mitmproxy 抓包结果和可选数据库记录，执行两段式校验并生成报告。

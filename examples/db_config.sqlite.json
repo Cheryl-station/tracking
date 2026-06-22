@@ -1,0 +1,5 @@
+{
+  "type": "sqlite",
+  "path": "examples/tracking_demo.sqlite"
+}
+

@@ -1,0 +1,82 @@
+{
+  "capture": {
+    "host_contains": ["track.example.com"],
+    "path_contains": ["/collect", "/event"],
+    "methods": ["GET", "POST"],
+    "event_field": "event_name"
+  },
+  "events": [
+    {
+      "event_name": "page_view",
+      "trigger": "Enter home page",
+      "max_count": 1,
+      "required_fields": ["event_name", "user_id", "page_id", "timestamp"],
+      "field_rules": {
+        "event_name": {"type": "string", "equals": "page_view"},
+        "user_id": {"type": "string", "required": true},
+        "page_id": {"type": "string", "enum": ["home", "search", "detail"]},
+        "timestamp": {"type": "number", "required": true}
+      },
+      "identity_fields": ["event_name", "user_id", "page_id"],
+      "db": {
+        "enabled": false,
+        "table": "event_log",
+        "field_mapping": {
+          "event_name": "event_name",
+          "user_id": "user_id",
+          "page_id": "page_id",
+          "timestamp": "event_time"
+        }
+      }
+    },
+    {
+      "event_name": "product_click",
+      "trigger": "Click product card",
+      "required_fields": ["event_name", "user_id", "product_id", "page_id", "timestamp"],
+      "field_rules": {
+        "event_name": {"type": "string", "equals": "product_click"},
+        "user_id": {"type": "string", "required": true},
+        "product_id": {"type": "string", "regex": "^sku_\\d+$"},
+        "page_id": {"type": "string", "enum": ["home", "search", "detail"]},
+        "timestamp": {"type": "number", "required": true}
+      },
+      "identity_fields": ["event_name", "user_id", "product_id"],
+      "db": {
+        "enabled": false,
+        "table": "event_log",
+        "field_mapping": {
+          "event_name": "event_name",
+          "user_id": "user_id",
+          "product_id": "product_id",
+          "page_id": "page_id",
+          "timestamp": "event_time"
+        }
+      }
+    },
+    {
+      "event_name": "add_cart",
+      "trigger": "Tap add-to-cart button",
+      "required_fields": ["event_name", "user_id", "product_id", "cart_id", "timestamp"],
+      "field_rules": {
+        "event_name": {"type": "string", "equals": "add_cart"},
+        "user_id": {"type": "string", "required": true},
+        "product_id": {"type": "string", "regex": "^sku_\\d+$"},
+        "cart_id": {"type": "string", "required": true},
+        "timestamp": {"type": "number", "required": true}
+      },
+      "identity_fields": ["event_name", "user_id", "product_id"],
+      "db": {
+        "enabled": false,
+        "table": "event_log",
+        "field_mapping": {
+          "event_name": "event_name",
+          "user_id": "user_id",
+          "product_id": "product_id",
+          "cart_id": "cart_id",
+          "timestamp": "event_time"
+        }
+      }
+    }
+  ]
+}
+
